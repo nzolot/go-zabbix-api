@@ -46,7 +46,7 @@ type ItemPrototype struct {
 	Username             string    `json:"username,omitempty"`
 	Valuemapid           string    `json:"valuemapid,omitempty"`
 
-	DiscoveryRule LLDRule `json:"DiscoveryRule,omitempty"`
+	DiscoveryRule *LLDRule `json:"DiscoveryRule,omitempty"`
 	Hosts         Hosts   `json:"hosts,omitempty"`
 }
 
