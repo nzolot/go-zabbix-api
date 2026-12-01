@@ -11,7 +11,9 @@ type Host struct {
 	Status      StatusType    `json:"status,string"`
 	UserMacros  Macros        `json:"macros"`
 	Tags        Tags          `json:"tags"`
-	ProxyHostId string        `json:"proxy_hostid,omitempty"`
+	ProxyHostId string        `json:"proxy_hostid,omitempty"` // Zabbix < 7.0
+	ProxyID     string        `json:"proxyid,omitempty"`      // Zabbix >= 7.0
+	MonitoredBy string        `json:"monitored_by,omitempty"` // Zabbix >= 7.0: 0 server, 1 proxy, 2 proxy group
 
 	// Fields below used only when creating hosts
 	GroupIds    HostGroupIDs   `json:"groups,omitempty"`

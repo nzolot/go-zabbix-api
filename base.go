@@ -7,6 +7,9 @@ import (
 	"io/ioutil"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -75,6 +78,14 @@ type API struct {
 	url       string
 	c         http.Client
 	id        int32
+	ver       *versionCache
+}
+
+// versionCache keeps the server version after the first successful lookup.
+// It is a pointer so copies of API (see Version) share it.
+type versionCache struct {
+	mu sync.Mutex
+	v  string
 }
 
 // NewAPI Creates new API access object.
@@ -82,7 +93,7 @@ type API struct {
 // It also may contain HTTP basic auth username and password like
 // http://username:password@host/api_jsonrpc.php.
 func NewAPI(url string) (api *API) {
-	return &API{url: url, c: http.Client{}, UserAgent: "github.com/claranet/zabbix"}
+	return &API{url: url, c: http.Client{}, UserAgent: "github.com/claranet/zabbix", ver: &versionCache{}}
 }
 
 // SetClient Allows one to use specific http.Client, for example with InsecureSkipVerify transport.
@@ -200,4 +211,38 @@ func (api *API) Version() (v string, err error) {
 
 	v = response.Result.(string)
 	return
+}
+
+// VersionAtLeast reports whether the Zabbix server version is major.minor or newer.
+// The server version is requested once and cached.
+func (api *API) VersionAtLeast(major, minor int) (bool, error) {
+	var v string
+	if api.ver != nil {
+		api.ver.mu.Lock()
+		defer api.ver.mu.Unlock()
+		v = api.ver.v
+	}
+	if v == "" {
+		var err error
+		if v, err = api.Version(); err != nil {
+			return false, err
+		}
+		if api.ver != nil {
+			api.ver.v = v
+		}
+	}
+
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return false, fmt.Errorf("unexpected Zabbix version %q", v)
+	}
+	maj, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return false, fmt.Errorf("unexpected Zabbix version %q", v)
+	}
+	min, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return false, fmt.Errorf("unexpected Zabbix version %q", v)
+	}
+	return maj > major || (maj == major && min >= minor), nil
 }
