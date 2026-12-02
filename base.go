@@ -107,9 +107,40 @@ func (api *API) printf(format string, v ...interface{}) {
 	}
 }
 
+// bearerMinMajor and bearerMinMinor are the first Zabbix version (6.4) that accepts the
+// "Authorization: Bearer" header. The "auth" request property is deprecated since 6.4
+// and removed in 7.2, so from 6.4 on the header is used instead of the property.
+const (
+	bearerMinMajor = 6
+	bearerMinMinor = 4
+)
+
+// authViaHeader reports whether the session token of this call goes into the
+// "Authorization: Bearer" header instead of the "auth" request property.
+// apiinfo.version and user.login are sent without a token, and apiinfo.version must
+// not look up the version itself, because the lookup is what calls it.
+func (api *API) authViaHeader(method string) (bool, error) {
+	if api.Auth == "" {
+		return false, nil
+	}
+	switch strings.ToLower(method) {
+	case "apiinfo.version", "user.login":
+		return false, nil
+	}
+	return api.VersionAtLeast(bearerMinMajor, bearerMinMinor)
+}
+
 func (api *API) callBytes(method string, params interface{}) (b []byte, err error) {
+	header, err := api.authViaHeader(method)
+	if err != nil {
+		return
+	}
+	bodyAuth := api.Auth
+	if header {
+		bodyAuth = ""
+	}
 	id := atomic.AddInt32(&api.id, 1)
-	jsonobj := request{"2.0", method, params, api.Auth, id}
+	jsonobj := request{"2.0", method, params, bodyAuth, id}
 	b, err = json.Marshal(jsonobj)
 	if err != nil {
 		return
@@ -123,6 +154,9 @@ func (api *API) callBytes(method string, params interface{}) (b []byte, err erro
 	req.ContentLength = int64(len(b))
 	req.Header.Add("Content-Type", "application/json-rpc")
 	req.Header.Add("User-Agent", api.UserAgent)
+	if header {
+		req.Header.Add("Authorization", "Bearer "+api.Auth)
+	}
 
 	res, err := api.c.Do(req)
 	if err != nil {
