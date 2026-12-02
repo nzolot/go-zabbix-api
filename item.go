@@ -103,7 +103,7 @@ const (
 type Item struct {
 	ItemID       string    `json:"itemid,omitempty"`
 	Delay        string    `json:"delay"`
-	HostID       string    `json:"hostid"`
+	HostID       string    `json:"hostid,omitempty"`
 	InterfaceID  string    `json:"interfaceid,omitempty"`
 	Key          string    `json:"key_"`
 	Name         string    `json:"name"`
@@ -194,8 +194,26 @@ func (api *API) ItemsCreate(items Items) (err error) {
 // ItemsUpdate Wrapper for item.update
 // https://www.zabbix.com/documentation/3.2/manual/api/reference/item/update
 func (api *API) ItemsUpdate(items Items) (err error) {
+	if items, err = api.withoutItemHostIDs(items); err != nil {
+		return
+	}
 	_, err = api.CallWithError("item.update", items)
 	return
+}
+
+// withoutItemHostIDs returns a copy of items without hostid when the server is 6.4+,
+// where hostid is create-only and update rejects it as an unexpected parameter.
+func (api *API) withoutItemHostIDs(items Items) (Items, error) {
+	strip, err := api.VersionAtLeast(6, 4)
+	if err != nil || !strip {
+		return items, err
+	}
+	upd := make(Items, len(items))
+	copy(upd, items)
+	for i := range upd {
+		upd[i].HostID = ""
+	}
+	return upd, nil
 }
 
 // ItemsDelete Wrapper for item.delete

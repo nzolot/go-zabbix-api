@@ -5,13 +5,13 @@ package zabbix
 type ItemPrototype struct {
 	ItemID               string    `json:"itemid,omitempty"`  // Readonly
 	Delay                string    `json:"delay"`             // Required
-	HostID               string    `json:"hostid"`            // Required
+	HostID               string    `json:"hostid,omitempty"`  // Required on create, rejected on update since 6.4
 	InterfaceID          string    `json:"interfaceid"`       // Required
 	Key                  string    `json:"key_"`              // Required
 	Name                 string    `json:"name"`              // Required
 	Type                 ItemType  `json:"type,string"`       // Required
 	ValueType            ValueType `json:"value_type,string"` // Required
-	RuleID               string    `json:"ruleid"`            // Required for item prototype creation
+	RuleID               string    `json:"ruleid,omitempty"`  // Required for item prototype creation, rejected on update since 6.4
 	AuthType             int       `json:"authtype,omitempty,string"`
 	DataType             DataType  `json:"data_type,omitempty,string"`
 	DelayFlex            string    `json:"delay_flex,omitempty"`
@@ -47,7 +47,7 @@ type ItemPrototype struct {
 	Valuemapid           string    `json:"valuemapid,omitempty"`
 
 	DiscoveryRule *LLDRule `json:"DiscoveryRule,omitempty"`
-	Hosts         Hosts   `json:"hosts,omitempty"`
+	Hosts         Hosts    `json:"hosts,omitempty"`
 }
 
 // ItemPrototypes is an array of ItemPrototype
@@ -100,6 +100,20 @@ func (api *API) ItemPrototypesCreate(items ItemPrototypes) (err error) {
 // ItemPrototypesUpdate Wrapper for item.update
 // https://www.zabbix.com/documentation/3.2/manual/api/reference/itemprototype/update
 func (api *API) ItemPrototypesUpdate(items ItemPrototypes) (err error) {
+	strip, err := api.VersionAtLeast(6, 4)
+	if err != nil {
+		return
+	}
+	if strip {
+		// hostid and ruleid are create-only since 6.4
+		upd := make(ItemPrototypes, len(items))
+		copy(upd, items)
+		for i := range upd {
+			upd[i].HostID = ""
+			upd[i].RuleID = ""
+		}
+		items = upd
+	}
 	_, err = api.CallWithError("itemprototype.update", items)
 	return
 }

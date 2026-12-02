@@ -26,7 +26,7 @@ type LLDRuleFilter struct {
 type LLDRule struct {
 	ItemID               string        `json:"itemid,omitempty"` // Readonly
 	Delay                string        `json:"delay"`            // Required
-	HostID               string        `json:"hostid"`           // Required
+	HostID               string        `json:"hostid,omitempty"` // Required on create, rejected on update since 6.4
 	InterfaceID          string        `json:"interfaceid"`      // Required
 	Key                  string        `json:"key_"`             // Required
 	Name                 string        `json:"name"`             // Required
@@ -119,7 +119,20 @@ func (api *API) DiscoveryRulesCreate(rules LLDRules) error {
 // DiscoveryRulesUpdate Wrapper for discoveryrule.update
 // https://www.zabbix.com/documentation/3.2/manual/api/reference/discoveryrule/update
 func (api *API) DiscoveryRulesUpdate(rules LLDRules) error {
-	_, err := api.CallWithError("discoveryrule.update", rules)
+	strip, err := api.VersionAtLeast(6, 4)
+	if err != nil {
+		return err
+	}
+	if strip {
+		// hostid is create-only since 6.4
+		upd := make(LLDRules, len(rules))
+		copy(upd, rules)
+		for i := range upd {
+			upd[i].HostID = ""
+		}
+		rules = upd
+	}
+	_, err = api.CallWithError("discoveryrule.update", rules)
 	return err
 }
 
